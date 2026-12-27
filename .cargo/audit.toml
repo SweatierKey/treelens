@@ -1,0 +1,9 @@
+[advisories]
+# Upstream transitive Linux D-Bus crates (`zbus 5.x` / `quick-xml 0.38.x`) pinned by
+# `accesskit` (`atspi`) and `rfd` (`xdg-portal`) until upstream migrates to `zbus 6.x`.
+# TreeLens performs zero network I/O and never parses untrusted external XML/D-Bus traffic.
+ignore = [
+    "RUSTSEC-2026-0194",
+    "RUSTSEC-2026-0195",
+    "RUSTSEC-2026-0724",
+]
