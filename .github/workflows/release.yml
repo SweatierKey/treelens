@@ -75,8 +75,8 @@ jobs:
         run: |
           $exe = "target\x86_64-pc-windows-msvc\release\treelens.exe"
           if (-not (Test-Path $exe)) { throw "Missing $exe" }
-          & $exe --version
-          if ($LASTEXITCODE -ne 0) { throw "treelens.exe --version failed" }
+          $proc = Start-Process -FilePath $exe -ArgumentList "scan", ".", "--depth", "2", "--top", "5" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) { throw "treelens.exe smoke test failed with exit code $($proc.ExitCode)" }
 
       - name: Package portable ZIP archive
         shell: pwsh
