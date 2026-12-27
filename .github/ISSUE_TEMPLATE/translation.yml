@@ -1,0 +1,19 @@
+name: Translation / i18n
+description: Contribute a new language or improve an existing translation
+title: "[i18n]: "
+labels: ["i18n"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language & ISO 639-1 Code
+      placeholder: "e.g., Swedish (sv)"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Details
+      description: Note whether this is a new language or corrections to an existing file in `src/i18n/`.
+    validations:
+      required: true

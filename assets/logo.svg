@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="amberGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="violetGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded app tile -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bgGrad)" stroke="#334155" stroke-width="4"/>
+  <!-- Treemap mosaic clipped inside lens circle -->
+  <clipPath id="lensClip">
+    <circle cx="116" cy="116" r="62"/>
+  </clipPath>
+  <g clip-path="url(#lensClip)">
+    <rect x="52" y="52" width="76" height="82" rx="6" fill="url(#emeraldGrad)"/>
+    <rect x="132" y="52" width="52" height="54" rx="6" fill="url(#cyanGrad)"/>
+    <rect x="132" y="110" width="52" height="24" rx="5" fill="url(#amberGrad)"/>
+    <rect x="52" y="138" width="54" height="44" rx="6" fill="url(#violetGrad)"/>
+    <rect x="110" y="138" width="74" height="44" rx="6" fill="#0F766E"/>
+  </g>
+  <!-- Magnifying lens ring & handle -->
+  <circle cx="116" cy="116" r="64" fill="none" stroke="url(#ringGrad)" stroke-width="11"/>
+  <circle cx="116" cy="116" r="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+  <line x1="164" y1="164" x2="206" y2="206" stroke="url(#ringGrad)" stroke-width="18" stroke-linecap="round"/>
+  <line x1="164" y1="164" x2="206" y2="206" stroke="#ECFDF5" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+</svg>

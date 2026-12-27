@@ -1,0 +1,45 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in TreeLens
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Thank you for helping improve TreeLens! Please fill out the details below."
+  - type: input
+    id: version
+    attributes:
+      label: TreeLens Version
+      placeholder: "e.g., 1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11 / 10
+        - Linux (X11)
+        - Linux (Wayland)
+        - Linux (WSL2)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Launch TreeLens
+        2. Scan folder '...'
+        3. Click '...'
+    validations:
+      required: true

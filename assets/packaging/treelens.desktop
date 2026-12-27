@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=TreeLens
+GenericName=Disk Space Analyzer
+Comment=Fast, trustworthy, open-source disk space analyzer written in Rust
+Exec=treelens %f
+Icon=treelens
+Terminal=false
+Type=Application
+Categories=System;Utility;Filesystem;
+Keywords=disk;storage;space;treemap;treesize;analyzer;duplicates;
+StartupNotify=true

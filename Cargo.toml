@@ -1,0 +1,58 @@
+[package]
+name = "treelens"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["TreeLens Contributors"]
+description = "Fast, trustworthy, open-source, cross-platform disk space analyzer written in Rust — a modern GPL-3.0 alternative to TreeSize."
+license = "GPL-3.0-only"
+repository = "https://github.com/SweatierKey/treelens"
+documentation = "https://github.com/SweatierKey/treelens/tree/main/docs"
+readme = "README.md"
+keywords = ["disk-usage", "treemap", "treesize", "storage", "analyzer"]
+categories = ["filesystem", "command-line-utilities", "gui"]
+
+[dependencies]
+# Core parallel scanning & hashing
+rayon = "1.12"
+blake3 = "1.8"
+
+# Cross-platform drive discovery (disk-only — zero network stack!)
+sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
+
+# Safe filesystem actions
+trash = "5.4"
+open = "5.4"
+dirs = "7.0"
+
+# CLI, serialization & formatting
+clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sys-locale = "0.3"
+
+# Cross-platform pure-Rust GUI (OpenGL/glow + X11/Wayland/Win32/Cocoa, zero C -dev deps!)
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard", "accesskit", "links"] }
+egui = "0.38"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"
+
+[lints.rust]
+unsafe_code = "warn"
+
+[lints.clippy]
+all = "warn"
