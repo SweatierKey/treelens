@@ -141,8 +141,14 @@ Want to add another language? All translation keys are checked at compile time �
 
 ## Installation
 
-### Pre-Built Portable Binaries
-Download the latest release archive for **Windows (`x86_64`)**, **Linux (`x86_64`)**, or **macOS (`aarch64` / `x86_64`)** from the [Releases](https://github.com/SweatierKey/treelens/releases) page, verify the `SHA256SUMS.txt` checksum, and run `treelens` directly — no installer required.
+### Pre-Built Native Releases
+Download the latest release for your OS from the [Releases](https://github.com/SweatierKey/treelens/releases) page and verify integrity against `SHA256SUMS.txt`:
+
+| Operating System | Recommended Format | Additional Formats |
+| :--- | :--- | :--- |
+| **Windows (`x86_64`)** | `treelens-windows-x86_64.zip` *(portable `treelens.exe`, zero UAC)* | — |
+| **Linux (`x86_64`)** | `TreeLens-linux-x86_64.AppImage` *(universal portable, no root)* | `treelens-linux-x86_64.deb` · `treelens-linux-x86_64.tar.gz` |
+| **macOS (`arm64` + `x86_64`)** | `TreeLens-macos-universal.dmg` *(`TreeLens.app` Universal Binary)* | `treelens-macos-universal.tar.gz` |
 
 ### Build from Source (Rust >= 1.95)
 TreeLens requires **no C `-dev` libraries** on Linux, Windows, or macOS:

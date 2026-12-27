@@ -1,4 +1,4 @@
-name: Release
+name: Release CD
 
 on:
   push:
@@ -8,75 +8,339 @@ on:
 
 permissions:
   contents: write
+  checks: write
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    name: Build ${{ matrix.artifact }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            artifact: treelens-linux-x86_64
-            ext: tar.gz
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact: treelens-windows-x86_64
-            ext: zip
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            artifact: treelens-macos-aarch64
-            ext: tar.gz
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            artifact: treelens-macos-x86_64
-            ext: tar.gz
-    runs-on: ${{ matrix.os }}
+  # ──────────────────────────────────────────────────────────────────────────
+  # Stage 1: Armored Pre-Flight Quality, Security & Zero-Network Gate
+  # ──────────────────────────────────────────────────────────────────────────
+  verify:
+    name: Pre-Flight Quality & Trust Gate
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
-      - name: Package archive (Unix)
-        if: runner.os != 'Windows'
+
+      - name: Verify code formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy with warnings denied
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run full test suite
+        run: cargo test --all-targets
+
+      - name: Verify Zero-Network dependency graph
         run: |
-          mkdir -p dist/${{ matrix.artifact }}
-          cp target/${{ matrix.target }}/release/treelens dist/${{ matrix.artifact }}/
-          cp LICENSE README.md CHANGELOG.md dist/${{ matrix.artifact }}/
-          tar -czf dist/${{ matrix.artifact }}.tar.gz -C dist ${{ matrix.artifact }}
-      - name: Package archive (Windows)
-        if: runner.os == 'Windows'
+          TREE=$(cargo tree --prefix none)
+          for banned in reqwest hyper ureq curl surf isahc attohttpc tungstenite telemetry sentry; do
+            if echo "$TREE" | grep -E "^${banned} "; then
+              echo "ERROR: Forbidden network/telemetry crate detected: $banned"
+              exit 1
+            fi
+          done
+          echo "Verified: zero HTTP/telemetry crates in dependency graph."
+
+      - name: Run Cargo Security Audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config: .cargo/audit.toml
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Stage 2A: Windows x86_64 (Portable ZIP with embedded icon & no console flash)
+  # ──────────────────────────────────────────────────────────────────────────
+  build-windows:
+    name: Build Windows (x86_64 ZIP)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Smoke-test Windows binary
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/${{ matrix.artifact }}
-          Copy-Item target/${{ matrix.target }}/release/treelens.exe dist/${{ matrix.artifact }}/
-          Copy-Item LICENSE, README.md, CHANGELOG.md dist/${{ matrix.artifact }}/
-          Compress-Archive -Path dist/${{ matrix.artifact }} -DestinationPath dist/${{ matrix.artifact }}.zip
+          $exe = "target\x86_64-pc-windows-msvc\release\treelens.exe"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "treelens.exe --version failed" }
+
+      - name: Package portable ZIP archive
+        shell: pwsh
+        run: |
+          $pkg = "dist\treelens-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item target\x86_64-pc-windows-msvc\release\treelens.exe "$pkg\treelens.exe"
+          Copy-Item LICENSE, README.md, CHANGELOG.md "$pkg\"
+          Compress-Archive -Path $pkg -DestinationPath "dist\treelens-windows-x86_64.zip" -Force
+          Get-Item "dist\treelens-windows-x86_64.zip"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}.${{ matrix.ext }}
+          name: dist-windows
+          path: dist/treelens-windows-x86_64.zip
+          if-no-files-found: error
 
+  # ──────────────────────────────────────────────────────────────────────────
+  # Stage 2B: Linux x86_64 (AppImage + .deb + portable .tar.gz)
+  # ──────────────────────────────────────────────────────────────────────────
+  build-linux:
+    name: Build Linux (AppImage, .deb, .tar.gz)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target x86_64-unknown-linux-gnu
+
+      - name: Smoke-test Linux binary
+        run: |
+          ./target/x86_64-unknown-linux-gnu/release/treelens --version
+          ./target/x86_64-unknown-linux-gnu/release/treelens scan . --depth 2 --top 5
+
+      - name: Package portable .tar.gz
+        run: |
+          mkdir -p dist/treelens-linux-x86_64
+          cp target/x86_64-unknown-linux-gnu/release/treelens dist/treelens-linux-x86_64/
+          cp LICENSE README.md CHANGELOG.md dist/treelens-linux-x86_64/
+          cp assets/icon.png assets/packaging/treelens.desktop dist/treelens-linux-x86_64/
+          tar -czf dist/treelens-linux-x86_64.tar.gz -C dist treelens-linux-x86_64
+
+      - name: Package Debian/Ubuntu .deb
+        run: |
+          VER=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          DEB_DIR="dist/deb-root"
+          mkdir -p "$DEB_DIR/DEBIAN" \
+                   "$DEB_DIR/usr/bin" \
+                   "$DEB_DIR/usr/share/applications" \
+                   "$DEB_DIR/usr/share/icons/hicolor/256x256/apps" \
+                   "$DEB_DIR/usr/share/doc/treelens"
+          install -m 0755 target/x86_64-unknown-linux-gnu/release/treelens "$DEB_DIR/usr/bin/treelens"
+          install -m 0644 assets/packaging/treelens.desktop "$DEB_DIR/usr/share/applications/treelens.desktop"
+          install -m 0644 assets/icon.png "$DEB_DIR/usr/share/icons/hicolor/256x256/apps/treelens.png"
+          install -m 0644 LICENSE "$DEB_DIR/usr/share/doc/treelens/copyright"
+          cat > "$DEB_DIR/DEBIAN/control" <<EOF
+          Package: treelens
+          Version: ${VER}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: TreeLens Contributors <https://github.com/SweatierKey/treelens>
+          Homepage: https://github.com/SweatierKey/treelens
+          Description: Fast, trustworthy, open-source disk space analyzer in pure Rust
+           TreeLens is a 100% offline, zero-telemetry, GPL-3.0 replacement for TreeSize
+           with tree view, squarified treemap, sunburst chart, BLAKE3 duplicate finder,
+           8 built-in languages, and both GUI and headless CLI modes.
+          EOF
+          dpkg-deb --root-owner-group --build "$DEB_DIR" dist/treelens-linux-x86_64.deb
+          dpkg-deb --info dist/treelens-linux-x86_64.deb
+
+      - name: Package universal Linux .AppImage
+        run: |
+          APPDIR="dist/TreeLens.AppDir"
+          mkdir -p "$APPDIR/usr/bin" \
+                   "$APPDIR/usr/share/applications" \
+                   "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          install -m 0755 target/x86_64-unknown-linux-gnu/release/treelens "$APPDIR/usr/bin/treelens"
+          install -m 0644 assets/packaging/treelens.desktop "$APPDIR/treelens.desktop"
+          install -m 0644 assets/packaging/treelens.desktop "$APPDIR/usr/share/applications/treelens.desktop"
+          install -m 0644 assets/icon.png "$APPDIR/treelens.png"
+          install -m 0644 assets/icon.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/treelens.png"
+          ln -sf treelens.png "$APPDIR/.DirIcon"
+          cat > "$APPDIR/AppRun" <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/treelens" "$@"
+          EOF
+          chmod +x "$APPDIR/AppRun"
+
+          curl -fSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            -o dist/appimagetool
+          chmod +x dist/appimagetool
+          ARCH=x86_64 ./dist/appimagetool --appimage-extract-and-run "$APPDIR" dist/TreeLens-linux-x86_64.AppImage
+          chmod +x dist/TreeLens-linux-x86_64.AppImage
+          ls -lh dist/TreeLens-linux-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: |
+            dist/treelens-linux-x86_64.tar.gz
+            dist/treelens-linux-x86_64.deb
+            dist/TreeLens-linux-x86_64.AppImage
+          if-no-files-found: error
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Stage 2C: macOS Universal (Apple Silicon arm64 + Intel x86_64 in .dmg & .tar.gz)
+  # ──────────────────────────────────────────────────────────────────────────
+  build-macos:
+    name: Build macOS Universal (.dmg & .tar.gz)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build Apple Silicon (arm64) & Intel (x86_64) binaries
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+
+      - name: Create Universal binary with lipo & smoke-test
+        run: |
+          mkdir -p dist
+          lipo -create \
+            target/aarch64-apple-darwin/release/treelens \
+            target/x86_64-apple-darwin/release/treelens \
+            -output dist/treelens-universal
+          chmod +x dist/treelens-universal
+          lipo -info dist/treelens-universal
+          ./dist/treelens-universal --version
+          ./dist/treelens-universal scan . --depth 2 --top 5
+
+      - name: Package portable macOS Universal .tar.gz
+        run: |
+          mkdir -p dist/treelens-macos-universal
+          cp dist/treelens-universal dist/treelens-macos-universal/treelens
+          cp LICENSE README.md CHANGELOG.md dist/treelens-macos-universal/
+          tar -czf dist/treelens-macos-universal.tar.gz -C dist treelens-macos-universal
+
+      - name: Build TreeLens.app bundle and Universal .dmg
+        run: |
+          VER=$(grep -m1 '^version = ' Cargo.toml | sed 's/version = "\(.*\)"/\1/')
+          ICONSET="dist/AppIcon.iconset"
+          mkdir -p "$ICONSET"
+          sips -z 16 16     assets/icon.png --out "$ICONSET/icon_16x16.png" >/dev/null
+          sips -z 32 32     assets/icon.png --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+          sips -z 32 32     assets/icon.png --out "$ICONSET/icon_32x32.png" >/dev/null
+          sips -z 64 64     assets/icon.png --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+          sips -z 128 128   assets/icon.png --out "$ICONSET/icon_128x128.png" >/dev/null
+          sips -z 256 256   assets/icon.png --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+          sips -z 256 256   assets/icon.png --out "$ICONSET/icon_256x256.png" >/dev/null
+          cp assets/icon.png "$ICONSET/icon_256x256@2x.png"
+          iconutil -c icns "$ICONSET" -o dist/AppIcon.icns
+
+          APP="dist/dmg-root/TreeLens.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp dist/treelens-universal "$APP/Contents/MacOS/treelens"
+          cp dist/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>TreeLens</string>
+            <key>CFBundleDisplayName</key>
+            <string>TreeLens</string>
+            <key>CFBundleIdentifier</key>
+            <string>io.github.sweatierkey.treelens</string>
+            <key>CFBundleVersion</key>
+            <string>${VER}</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VER}</string>
+            <key>CFBundleExecutable</key>
+            <string>treelens</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+          </dict>
+          </plist>
+          EOF
+
+          codesign --force --deep --sign - "$APP"
+          ln -s /Applications dist/dmg-root/Applications
+          hdiutil create -volname "TreeLens ${VER}" -srcfolder dist/dmg-root -ov -format UDZO dist/TreeLens-macos-universal.dmg
+          ls -lh dist/TreeLens-macos-universal.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: |
+            dist/TreeLens-macos-universal.dmg
+            dist/treelens-macos-universal.tar.gz
+          if-no-files-found: error
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Stage 3: Verify All Artifacts, Compute SHA256SUMS & Publish GitHub Release
+  # ──────────────────────────────────────────────────────────────────────────
   publish:
-    name: Publish GitHub Release
-    needs: build
+    name: Verify & Publish GitHub Release
+    needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          path: release-assets
           merge-multiple: true
-      - name: Generate SHA256 checksums
+
+      - name: Verify all expected platform assets & compute SHA-256 checksums
         run: |
-          cd artifacts
-          sha256sum * > SHA256SUMS.txt
+          cd release-assets
+          for f in \
+            treelens-windows-x86_64.zip \
+            TreeLens-linux-x86_64.AppImage \
+            treelens-linux-x86_64.deb \
+            treelens-linux-x86_64.tar.gz \
+            TreeLens-macos-universal.dmg \
+            treelens-macos-universal.tar.gz; do
+            if [ ! -s "$f" ]; then
+              echo "ERROR: Missing or empty release asset: $f"
+              exit 1
+            fi
+          done
+          sha256sum * | sort -k2 > SHA256SUMS.txt
+          ls -lh
           cat SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: artifacts/*
+          body: |
+            ## TreeLens `${{ github.ref_name }}` — Cross-Platform Release
+
+            100% offline, zero-telemetry, GPL-3.0 open-source disk space analyzer written in pure Rust.
+            Every binary below was built from public source after passing formatting, Clippy, test suite, Cargo Security Audit, and Zero-Network Trust Verification.
+
+            ### Downloads
+
+            | Platform | Recommended Package | Alternative / Portable |
+            | :--- | :--- | :--- |
+            | **Windows (x86_64)** | `treelens-windows-x86_64.zip` *(portable `treelens.exe` with icon, zero UAC)* | — |
+            | **Linux (x86_64)** | `TreeLens-linux-x86_64.AppImage` *(universal portable)* | `treelens-linux-x86_64.deb` · `treelens-linux-x86_64.tar.gz` |
+            | **macOS (Apple Silicon & Intel)** | `TreeLens-macos-universal.dmg` *(`TreeLens.app` Universal Binary)* | `treelens-macos-universal.tar.gz` |
+
+            ### Verify Integrity
+            Verify any download against `SHA256SUMS.txt`:
+            ```bash
+            sha256sum -c --ignore-missing SHA256SUMS.txt
+            ```
+          files: release-assets/*

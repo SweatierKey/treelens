@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -111,6 +113,17 @@ enum Commands {
 }
 
 fn main() {
+    // When built with windows_subsystem = "windows", re-attach to parent console
+    // if invoked from a terminal (PowerShell/CMD) so CLI output and --help work seamlessly.
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        #[allow(unsafe_code)]
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+
     let cli = Cli::parse();
 
     let result = match cli.command {

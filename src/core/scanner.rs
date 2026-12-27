@@ -130,7 +130,7 @@ pub fn scan_path(
     progress: &Arc<ScanProgress>,
 ) -> Result<ScanTree, String> {
     let start = Instant::now();
-    let canonical = fs::canonicalize(root_path).unwrap_or_else(|_| root_path.to_path_buf());
+    let canonical = clean_canonical_path(root_path);
     let root_meta = fs::symlink_metadata(&canonical)
         .map_err(|e| format!("Cannot access '{}': {e}", canonical.display()))?;
 
@@ -577,4 +577,20 @@ fn get_allocated_size(path: &Path, meta: &fs::Metadata) -> u64 {
 #[cfg(not(any(unix, windows)))]
 fn get_allocated_size(_path: &Path, meta: &fs::Metadata) -> u64 {
     meta.len()
+}
+
+/// Canonicalize a path and strip Windows verbatim `\\?\` prefixes for clean display & Explorer interop.
+fn clean_canonical_path(path: &Path) -> PathBuf {
+    let canon = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(windows)]
+    {
+        let s = canon.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    canon
 }

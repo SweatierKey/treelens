@@ -4,6 +4,19 @@ All notable changes to **TreeLens** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-27
+
+### Added
+- **Armored Multi-OS Release CD Pipeline**: Automated pre-flight verification gate (fmt, clippy, tests, Zero-Network check, Cargo Security Audit) followed by native packaging for all three desktop operating systems:
+  - **Windows (`x86_64`)**: Portable `treelens-windows-x86_64.zip` with embedded application icon (`assets/icon.ico`) and version metadata via `build.rs`.
+  - **Linux (`x86_64`)**: Universal `TreeLens-linux-x86_64.AppImage`, Debian/Ubuntu `treelens-linux-x86_64.deb`, and portable `treelens-linux-x86_64.tar.gz`.
+  - **macOS (Universal `arm64` + `x86_64`)**: Native `TreeLens-macos-universal.dmg` (`TreeLens.app` bundle with `.icns` icon and ad-hoc signing) plus `treelens-macos-universal.tar.gz`.
+  - Automated `SHA256SUMS.txt` integrity manifest published to GitHub Releases.
+
+### Improved
+- **Windows Native UX**: Launch GUI directly without flashing a background console window (`windows_subsystem = "windows"`) while automatically re-attaching to the parent terminal (`AttachConsole`) when used in CLI mode.
+- **Windows Path Formatting**: Strip verbatim `\\?\` NTFS prefixes from canonicalized paths for clean UI display and seamless `explorer /select,` integration.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added
